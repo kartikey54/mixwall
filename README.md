@@ -13,6 +13,7 @@ mixwall closes that gap for BNB Chain agents. It is three things:
 Testnet only: BSC testnet (chain 97) and opBNB testnet (chain 5611). No real funds.
 
 Live site: https://mixwall.sharmakartikey54.workers.dev
+Video pitch (2:59): https://github.com/kartikey54/mixwall/releases/download/v0.1.0/mixwall-pitch.mp4
 Latest CI report: the `routing-reports` branch, `latest/routing-report.md`
 
 ## Quick start
