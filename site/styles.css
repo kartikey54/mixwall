@@ -49,7 +49,7 @@ code, pre { font-family: var(--font-body); }
 .parts b.fail { color: var(--color-ink); background: var(--color-accent-2); padding: 0 var(--space-xs); }
 .plate { margin: var(--space-lg); padding: var(--space-lg); border: var(--rule-bar) solid var(--color-ink); background: var(--color-ink); color: var(--color-paper); display: grid; gap: var(--space-2xs); }
 .plate small { color: var(--color-rule); }
-.plate .figure { font-weight: 800; font-size: var(--text-display-s); line-height: 1; color: var(--color-accent-2); overflow-wrap: anywhere; }
+.plate .figure { font-weight: 800; font-size: clamp(1.75rem, 2.6vw, 2.75rem); line-height: 1; color: var(--color-accent-2); white-space: nowrap; }
 .cmd { margin: 0; padding: var(--space-md) var(--space-lg); border-top: var(--rule-bar) solid var(--color-ink); font-size: var(--text-sm); overflow-x: auto; }
 
 /* Sections */
@@ -77,7 +77,7 @@ code, pre { font-family: var(--font-body); }
 .pair__cell { padding: var(--space-xl); display: grid; gap: var(--space-sm); align-content: start; }
 .pair__cell--ink { background: var(--color-ink); color: var(--color-paper); }
 .pair__cell--ink small { color: var(--color-rule); }
-.big { font-weight: 800; font-size: var(--text-display-s); line-height: 1; overflow-wrap: anywhere; }
+.big { font-weight: 800; font-size: clamp(1.75rem, 3.4vw, 3.25rem); line-height: 1; white-space: nowrap; }
 .pair__cell--ink .big { color: var(--color-accent-2); }
 
 /* Live check */
