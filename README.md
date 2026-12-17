@@ -40,7 +40,9 @@ websocat ws://127.0.0.1:8545/ws/bsc-testnet       # eth_subscribe over the mixne
 curl localhost:8545/mixwall/status                # tunnel, flows, lock summary
 ```
 
-To let the agent send its testnet payout, give it a funded BSC testnet key: `MIXWALL_AGENT_KEY=0x... ./bin/mixwall.js report`. Without one, it does every read and skips the payout.
+To let the agent send its testnet payout, give it a funded BSC testnet key: `MIXWALL_AGENT_KEY=0x... ./bin/mixwall.js report`. Without funds it still does every write step that needs none, over the mixnet: it simulates the payout and the WBNB wrap against live BSC testnet state with a balance override, signs the payout, and broadcasts it, so the BSC node itself answers ("insufficient funds"). The report marks this run as simulated. Our own runs are in this mode: every public BSC testnet faucet asks for a mainnet balance or a paid plan, and this project spends no real funds.
+
+A full report from a real run: [docs/sample-routing-report.md](docs/sample-routing-report.md).
 
 ## The agent
 
