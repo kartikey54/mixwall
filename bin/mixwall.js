@@ -57,14 +57,15 @@ if (cmd === 'report') {
 } else if (cmd === 'run') {
   if (!child.length) { console.error('usage: mixwall run [--port 8545] -- <command> [args]'); process.exit(2); }
   const { server, port } = await startProxy(opt('port', 8545));
-  const guardLog = opt('guard-log', path.join(os.tmpdir(), `mixwall-guard-${process.pid}.jsonl`));
+  const guardLog = opt('guard-log', path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mixwall-')), 'guard'));
   const guard = pathToFileURL(path.join(here, '..', 'src', 'guard.js')).href;
   const env = { ...process.env, MIXWALL_PROXY: `http://127.0.0.1:${port}`, MIXWALL_GUARD_LOG: guardLog,
     NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --import ${guard}`.trim() };
   const p = spawn(child[0], child.slice(1), { stdio: 'inherit', env });
-  p.on('exit', (code) => {
+  p.on('exit', async (code) => {
     server.close();
-    const lines = fs.existsSync(guardLog) ? fs.readFileSync(guardLog, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
+    const { readGuardLogs } = await import('../src/guard-log.js');
+    const lines = readGuardLogs(guardLog);
     const blocked = lines.flatMap((l) => l.lock.blocked);
     console.error(`[mixwall] child exited ${code}; ${lines.length} guarded node process(es); routed hosts: ${[...new Set(lines.flatMap((l) => Object.keys(l.routedHosts)))].join(', ') || 'none'}; blocked: ${blocked.map((b) => b.target).join(', ') || 'none'}`);
     process.exit(code ?? 1);

@@ -8,6 +8,7 @@ import { createPublicClient, http, keccak256 } from 'viem';
 import { privateKeyToAccount, generatePrivateKey } from 'viem/accounts';
 import { JsonRpcProvider } from 'ethers';
 import { EgressLock } from './lock.js';
+import { readGuardLogs } from './guard-log.js';
 import { bringUp, tunnelInfo } from './tunnel.js';
 import { flows, directFetch, routedFetch, mixPublicClient, mixWalletClient, mixEthersProvider, mixSubscribeOnce, installGlobalFetch } from './sdk.js';
 import { median, safeHost } from './flows.js';
@@ -146,13 +147,14 @@ export async function buildReport({
 
   // ---- Assemble ----
   const lockSummary = lock.summary();
-  const childLogs = guardLog && fs.existsSync(guardLog)
-    ? fs.readFileSync(guardLog, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : [];
-  const childBypass = childLogs.flatMap((c) => c.lock.bypasses);
+  const childLogs = readGuardLogs(guardLog);
+  const childBypass = childLogs.flatMap((c) => [...c.lock.bypasses, ...c.lock.blocked]);
   const ipDiffer = Boolean(viaMixnet?.ip && directIp?.ip && viaMixnet.ip !== directIp.ip);
+  const family = (ip) => (ip?.includes(':') ? 6 : 4);
+  const sameFamily = Boolean(viaMixnet?.ip && directIp?.ip && family(viaMixnet.ip) === family(directIp.ip));
   const exitMatch = Boolean(gateway?.ips?.includes(viaMixnet?.ip));
   const timed = latencyFlows.filter((f) => f.mixnet.median != null && f.direct.median != null);
-  const e2e = agent.steps?.some((s) => s.name === 'payout.receipt' && s.status === 'success');
+  const e2e = ['payout.receipt', 'bep20.wrap.receipt'].every((n) => agent.steps?.some((s) => s.name === n && s.status === 'success'));
 
   const appHosts = new Set(lockSummary.rows.filter((r) => r.phase === 'app').map((r) => r.target.split(':')[0]));
   const outbound = [
@@ -170,9 +172,14 @@ export async function buildReport({
 
   const parts = {
     flows: { pass: undeclared.length === 0 && lockSummary.bypasses.length === 0, undeclared },
-    sourceIp: { pass: ipDiffer },
+    // Different addresses prove little if one is IPv4 and the other IPv6: require the same
+    // family, or a match with the exit gateway's announced address.
+    sourceIp: { pass: ipDiffer && (exitMatch || sameFamily), sameFamily },
     bypass: { pass: lockSummary.pass && childBypass.length === 0 && (lockMode === 'enforce' ? lockSummary.blocked.length === 0 : true) },
     latency: { pass: timed.length >= 3 },
+    // End to end: the agent ran without error, and the payout was confirmed on chain
+    // (or broadcasting was turned off on purpose, as in pull-request CI without a key).
+    e2e: { pass: !agent.error && (e2e || !broadcast), broadcast },
   };
   const pass = Object.values(parts).every((p) => p.pass);
 
@@ -235,7 +242,7 @@ export function toMarkdown(r) {
   L.push(`## 4. Latency (median of ${r.latency[0]?.mixnetRuns.length ?? 0} runs): ${pf(r.parts.latency.pass)}`, '');
   L.push('| Flow | Mixnet ms | Direct ms | Overhead |', '|---|---|---|---|');
   for (const x of r.latency) L.push(`| ${x.flow} | ${x.mixnetMs ?? 'error'} | ${x.directMs ?? 'error'} | ${x.mixnetMs != null && x.directMs ? `${(x.mixnetMs / x.directMs).toFixed(1)}x` : ''} |`);
-  L.push('', '## 5. End to end on BNB Chain', '');
+  L.push('', `## 5. End to end on BNB Chain: ${pf(r.parts.e2e?.pass)}`, '');
   L.push(`Agent wallet \`${r.agent.address}\`, payee \`${r.agent.payee}\`. Payout confirmed on chain: **${r.agent.e2e ? 'yes' : 'no'}**.`, '');
   for (const s of r.agent.steps) L.push(`- ${s.name}: ${JSON.stringify(Object.fromEntries(Object.entries(s).filter(([k]) => k !== 'name')))}`);
   if (r.agent.error) L.push(`- error: ${r.agent.error}`);

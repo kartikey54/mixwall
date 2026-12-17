@@ -67,6 +67,12 @@ export function createProxy({ allowHttp = false, lock = null, refused = [], fetc
       refused.push({ kind: 'absolute-form', target: req.url.slice(0, 200), at: Date.now() });
       return send(403, { error: 'mixwall: point the client at /fetch/<url> or /rpc/<chain>; transparent proxying is refused' });
     }
+    // DNS rebinding: a web page that resolves its own name to 127.0.0.1 sends its own Host.
+    // Only loopback names are accepted. Browser-initiated requests carry an Origin: refuse them,
+    // so a page the user visits cannot use the proxy as a relay.
+    const hostName = String(req.headers.host || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+    if (!['127.0.0.1', 'localhost', '::1'].includes(hostName)) return send(403, { error: 'mixwall: loopback Host only' });
+    if (req.headers.origin && req.headers.origin !== 'null') return send(403, { error: 'mixwall: browser-origin requests refused' });
     const t = parseTarget(req.url, { allowHttp });
     if (t.error) return send(t.error, { error: t.message });
     if (t.kind === 'ws') return send(426, { error: 'websocket upgrade required' });
@@ -77,6 +83,7 @@ export function createProxy({ allowHttp = false, lock = null, refused = [], fetc
       const body = ['GET', 'HEAD'].includes(req.method) ? undefined : await readBody(req);
       const headers = {};
       for (const [k, v] of Object.entries(req.headers)) if (!HOP.has(k.toLowerCase())) headers[k] = v;
+      headers['user-agent'] = 'mixwall'; // one generic agent string for every client
       const upstream = await fetchFor(t.flow)(t.url, { method: req.method, headers, body });
       const buf = Buffer.from(await upstream.arrayBuffer());
       const out = { 'x-mixwall-route': 'mixnet' };
@@ -98,6 +105,8 @@ export function createProxy({ allowHttp = false, lock = null, refused = [], fetc
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (req, socket, head) => {
     const t = parseTarget(req.url);
+    const hn = String(req.headers.host || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '');
+    if (!['127.0.0.1', 'localhost', '::1'].includes(hn) || (req.headers.origin && req.headers.origin !== 'null')) { socket.end('HTTP/1.1 403 Forbidden\r\n\r\n'); return; }
     if (t.kind !== 'ws') { socket.end('HTTP/1.1 404 Not Found\r\n\r\n'); return; }
     wss.handleUpgrade(req, socket, head, (local) => {
       flows.declare(t.flow, { url: t.url, route: 'mixnet', via: 'MixWebSocket (proxy bridge)' });

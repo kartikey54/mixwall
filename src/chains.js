@@ -30,6 +30,8 @@ export const CONTRACTS = {
 
 // Binance public market-data mirror (no key, read only).
 export const PRICE_API = 'https://data-api.binance.vision/api/v3/ticker/price?symbol=BNBUSDT';
+// Fallback when an exit gateway is refused by the first source.
+export const PRICE_API_FALLBACK = 'https://api.coingecko.com/api/v3/simple/price?ids=binancecoin&vs_currencies=usd';
 
 // Echo services for the source-IP check, tried in order.
 export const ECHO_SERVICES = ['https://api.ipify.org', 'https://icanhazip.com', 'https://checkip.amazonaws.com'];

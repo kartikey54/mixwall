@@ -21,7 +21,11 @@ export function nodeSupportsSocketChannel(version = process.versions.node) {
 export function isLoopback(host) {
   if (!host) return false;
   const h = String(host).replace(/^\[|\]$/g, '').toLowerCase();
-  return h === 'localhost' || h === '::1' || h === '0:0:0:0:0:0:0:1' || /^127\./.test(h) || h === '::ffff:127.0.0.1';
+  if (h === 'localhost') return true;
+  const v = net.isIP(h);
+  if (v === 4) return /^127\./.test(h);
+  if (v === 6) return h === '::1' || h === '0:0:0:0:0:0:0:1' || /^::ffff:127\./.test(h);
+  return false; // a hostname such as 127.evil.example is not loopback
 }
 
 // Pull host and port out of the many shapes of Socket#connect arguments.
@@ -139,6 +143,36 @@ export class EgressLock {
       return origPLookup.call(this, host, ...rest);
     };
     this._restore.push(() => { dns.lookup = origLookup; dns.promises.lookup = origPLookup; });
+
+    // dns.resolve*, dns.reverse, lookupService and Resolver instances use c-ares with their
+    // own sockets, which neither the dgram patch nor the diagnostics channel sees. Block them.
+    const isQuery = (k) => /^(resolve|reverse|lookupService)/.test(k);
+    const wrapCb = (orig) => function mixwallResolve(name, ...rest) {
+      const err = guardDns(String(name));
+      if (err) {
+        const cb = rest.at(-1);
+        if (typeof cb === 'function') return process.nextTick(() => cb(err));
+        throw err;
+      }
+      return orig.call(this, name, ...rest);
+    };
+    const wrapP = (orig) => async function mixwallPResolve(name, ...rest) {
+      const err = guardDns(String(name));
+      if (err) throw err;
+      return orig.call(this, name, ...rest);
+    };
+    const targets = [
+      [dns, wrapCb], [dns.Resolver.prototype, wrapCb],
+      [dns.promises, wrapP], [dns.promises.Resolver.prototype, wrapP],
+    ];
+    for (const [obj, wrap] of targets) {
+      for (const k of Object.getOwnPropertyNames(obj)) {
+        if (!isQuery(k) || typeof obj[k] !== 'function') continue;
+        const orig = obj[k];
+        obj[k] = wrap(orig);
+        this._restore.push(() => { obj[k] = orig; });
+      }
+    }
 
     // 4. Detection: every new client socket and UDP socket, whoever opened it.
     const onSocket = ({ socket }) => {

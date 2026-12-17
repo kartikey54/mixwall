@@ -106,3 +106,22 @@ test('detect mode lets a leak through but the summary fails', async () => {
     srv.close();
   }
 });
+
+test('a hostname that starts with 127. is not loopback', () => {
+  assert.equal(isLoopback('127.evil.example'), false);
+  assert.equal(isLoopback('127.0.0.53'), true);
+});
+
+test('installed lock blocks dns.resolve*, dns.reverse and Resolver instances', async () => {
+  const lock = new EgressLock().install();
+  try {
+    lock.setPhase('app');
+    await assert.rejects(dns.promises.resolve4('api.binance.com'), { code: 'EMIXWALL' });
+    await assert.rejects(new dns.promises.Resolver().resolveTxt('example.com'), { code: 'EMIXWALL' });
+    await new Promise((resolve) => dns.resolve('example.com', (err) => { assert.equal(err?.code, 'EMIXWALL'); resolve(); }));
+    await new Promise((resolve) => new dns.Resolver().resolve6('example.com', (err) => { assert.equal(err?.code, 'EMIXWALL'); resolve(); }));
+    assert.ok(lock.summary().blocked.filter((b) => b.kind === 'dns').reduce((n, b) => n + b.count, 0) >= 4);
+  } finally {
+    lock.uninstall();
+  }
+});

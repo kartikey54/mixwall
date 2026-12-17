@@ -38,6 +38,15 @@ const clients = {
 };
 
 const payee = process.env.MIXWALL_PAYEE || privateKeyToAccount(keccak256(account.address)).address;
-const out = await runAgent(clients, { account, payee, broadcast: process.env.MIXWALL_BROADCAST !== '0', log: (n, d) => console.log(`agent ${n} ${JSON.stringify(d)}`) });
-console.log(JSON.stringify({ ok: true, txHash: out.txHash ?? null }));
-process.exit(0);
+const broadcast = process.env.MIXWALL_BROADCAST !== '0';
+let out;
+try {
+  out = await runAgent(clients, { account, payee, broadcast, log: (n, d) => console.log(`agent ${n} ${JSON.stringify(d)}`) });
+} catch (e) {
+  console.log(JSON.stringify({ ok: false, error: e.message }));
+  process.exit(1);
+}
+// ok only when the payout is on chain, or broadcasting was turned off on purpose.
+const ok = Boolean(out.txHash) || !broadcast;
+console.log(JSON.stringify({ ok, txHash: out.txHash ?? null }));
+process.exit(ok ? 0 : 1);

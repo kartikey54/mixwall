@@ -50,7 +50,8 @@ To let the agent send its testnet payout, give it a funded BSC testnet key: `MIX
 2. reads BNB/USD from the Binance market-data API and from the Chainlink feed on BSC testnet, and pays only if both agree within 2%;
 3. reads its WBNB (BEP-20) balance and its tBNB balances on both chains;
 4. waits for a new BSC block over a WebSocket subscription;
-5. signs a small tBNB payout with an on-chain memo, broadcasts it, and waits for the receipt.
+5. signs a small tBNB payout with an on-chain memo, broadcasts it, and waits for the receipt;
+6. wraps the same amount into WBNB (a BEP-20 write) and reads its new token balance.
 
 It imports nothing from Nym. mixwall hands it routed clients (`src/report.js`), or it is pointed at the proxy like any other tool (`agent/via-proxy.js`).
 
@@ -75,22 +76,23 @@ Three locks stop a leak, and CI tests each one:
 
 | Lock | Where | What it does |
 |---|---|---|
-| In-process egress lock (`src/lock.js`) | the agent's Node process | After the tunnel is up, `Socket#connect`, `dgram` send and `dns.lookup` refuse any host but the tunnel's own and loopback. The `net.client.socket` diagnostics channel records every socket for the report. |
+| In-process egress lock (`src/lock.js`) | the agent's Node process | After the tunnel is up, `Socket#connect`, `dgram` send, `dns.lookup`, `dns.resolve*` and `dns.Resolver` refuse any host but the tunnel's own and loopback. The `net.client.socket` diagnostics channel records every socket for the report. |
 | Child-process guard (`src/guard.js`) | any Node program, via `mixwall run` or `NODE_OPTIONS=--import` | Rewrites global `fetch` to the proxy and applies the same lock. The program needs no change. BNB Chain's MCP server runs this way. |
-| Operating-system lock (CI job `os-enforced`) | Linux, iptables owner match | The agent's user can reach loopback only. Only the proxy, as another user, can reach the network. `curl` and Python fail when they try to go direct. |
+| Operating-system lock (CI job `os-enforced`) | Linux, iptables owner match | The agent's user can reach loopback only, and no DNS. Only the proxy, as another user, can reach the network. `curl`, Python and DNS lookups fail when they try to go direct. |
 
 The proxy fails closed. It refuses `CONNECT` and absolute-form proxy requests (it cannot tunnel raw TCP, and it will not open them directly), refuses plain `http://` targets (the exit gateway would read them), and never falls back to the clearnet. At start it sends one warm-up request, as Nym's guide advises, and exits non-zero if that fails.
 
 ## The Routing Report
 
-`./bin/mixwall.js report` follows Nym's Routing Report guide (nym.com/docs/developers/routing-report) and its checklist. It runs in phases: tunnel setup, app (the agent and all mixnet flows), baseline (the same flows direct, after every app flow, so a reused socket cannot hide a leak), and report (one public topology lookup to name the exit gateway). It writes `reports/routing-report.md` and `.json` and exits non-zero if any part fails.
+`./bin/mixwall.js report` follows Nym's Routing Report guide (nym.com/docs/developers/routing-report) and its checklist. It runs in phases: tunnel setup, app (the agent and all mixnet flows), baseline (the same flows direct, after every app flow, so an app-phase leak cannot ride a baseline socket), and report (one public topology lookup to name the exit gateway). It writes `reports/routing-report.md` and `.json` and exits non-zero if any part fails.
 
 | Part | What it shows | How mixwall gets it |
 |---|---|---|
 | 1. Outbound flows | Every destination, mixnet or clearnet, with a reason for each clearnet flow | Flow registry fed by the SDK, plus the lock's socket log. An undeclared host fails the part. |
-| 2. Source IP | The address an echo service sees through Nym and direct | Three echo services in order. The mixnet address is also matched against the exit gateway's announced IP in Nym's topology, which proves a Nym exit carried it. The direct address is redacted to `203.0.113.7` unless `--no-redact`. |
+| 2. Source IP | The address an echo service sees through Nym and direct | Three echo services in order. The mixnet address is also matched against the exit gateway's announced IP in Nym's topology, which proves a Nym exit carried it. The direct address is redacted to `203.0.113.7` (as Nym advises) unless `--no-redact`. The part passes only if the addresses differ and are the same family or the mixnet one is the exit gateway's. |
 | 3. Bypass check | The check that catches or stops a request around the mixnet | `net.client.socket` and `udp.socket` diagnostics (detect) plus the egress lock (prevent). Limits are printed with the result. |
 | 4. Latency | Each flow through the mixnet and direct, median of N runs | Six flows: BSC `eth_blockNumber` (viem), Chainlink `eth_call`, `eth_getBalance` (ethers), opBNB `eth_blockNumber`, Binance HTTPS, BSC `newHeads` over WSS. Tunnel setup and the cold first request on their own lines. |
+| 5. End to end | The agent's run on BNB Chain | Passes only when the payout is confirmed on chain (or broadcasting is off on purpose). |
 
 The report also lists what the destinations still see: request timing and content, and anything public on chain. On-chain address privacy is out of scope for this track, and for mixwall.
 
@@ -105,7 +107,7 @@ The report also lists what the destinations still see: request timing and conten
 
 ## CI
 
-`.github/workflows/ci.yml` runs on every push and every six hours:
+`.github/workflows/ci.yml` runs on every push and daily:
 
 - `unit`: the offline tests on Node 22.17 and 24.
 - `routing-report`: the live report over the real mixnet from a GitHub runner, with the testnet payout on `main`. The report goes to the job summary, as an artifact, and to the `routing-reports` branch.
@@ -125,7 +127,7 @@ The report also lists what the destinations still see: request timing and conten
 
 - One tunnel per process, as the Nym SDK requires. The proxy shares one tunnel across tools.
 - The proxy carries HTTP(S) and WebSocket. It cannot carry raw TCP, so it refuses `CONNECT` rather than open it directly.
-- The in-process lock allows the tunnel's own hosts after setup; a socket opened before the app phase and reused later would not show. The OS lock has no such gap.
+- The in-process lock allows the tunnel's own hosts after setup; a socket opened before the app phase and reused later would not show. The OS lock (CI job `os-enforced`) does not depend on sockets being new.
 - Latency through the mixnet is roughly 0.4 to 1 s per warm request against tens of milliseconds direct, and the first request after setup takes several seconds. Fine for an agent; not for latency-sensitive trading, which is out of scope here anyway.
 
 ## Layout

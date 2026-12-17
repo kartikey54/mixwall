@@ -6,7 +6,7 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    - cron: '17 */6 * * *' # keep the published routing report fresh
+    - cron: '17 6 * * *' # daily: keep the published routing report fresh
 
 permissions:
   contents: read
@@ -39,6 +39,8 @@ jobs:
   routing-report:
     needs: unit
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
@@ -48,11 +50,12 @@ jobs:
       - name: routing report (mixnet, BSC + opBNB testnet)
         env:
           MIXWALL_AGENT_KEY: ${{ github.event_name != 'pull_request' && secrets.MIXWALL_AGENT_KEY || '' }}
+          BROADCAST: ${{ github.event_name == 'pull_request' && '--no-broadcast' || '' }}
         run: |
           # A new mixnet client picks a random exit; retry once if the tunnel itself fails.
           for attempt in 1 2 3; do
             rm -rf reports
-            if node bin/mixwall.js report --runs 5 --no-redact --label "ci ${GITHUB_SHA::7}" --out reports; then exit 0; fi
+            if node bin/mixwall.js report --runs 5 $BROADCAST --label "ci ${GITHUB_SHA::7}" --out reports; then exit 0; fi
             if [ ! -f reports/routing-report.json ] || node -e "const r=require('./reports/routing-report.json');process.exit(r.parts.bypass.pass&&r.parts.flows.pass?0:1)"; then
               echo "::warning::attempt $attempt failed on network, not on routing; retrying with a new exit"; continue
             fi
@@ -61,8 +64,23 @@ jobs:
           exit 1
       - run: cat reports/routing-report.md >> "$GITHUB_STEP_SUMMARY"
         if: always()
+      - name: publish to the routing-reports branch
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          stamp=$(date -u +%Y-%m-%dT%H-%M)
+          url="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          if git clone -q --depth 1 -b routing-reports "$url" pub; then :; else
+            git init -q pub && git -C pub checkout -q -b routing-reports && git -C pub remote add origin "$url"
+          fi
+          rm -rf pub/latest && mkdir -p pub/latest "pub/history/$stamp"
+          cp reports/* pub/latest/ && cp reports/* "pub/history/$stamp/"
+          cd pub
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -q -m "routing report $stamp (${GITHUB_SHA::7})" && git push -q origin routing-reports
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with: { name: routing-report, path: reports/ }
 
   # Negative test: plant a direct RPC call. The report must FAIL and name the host,
@@ -96,6 +114,7 @@ jobs:
           echo "OK: leak detected and reported" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with: { name: bypass-detector, path: 'leak-*/' }
 
   # Platform enforcement: the agent runs as a user whose only allowed egress is loopback
@@ -113,6 +132,9 @@ jobs:
         run: |
           sudo useradd -m mixagent
           for t in iptables ip6tables; do
+            # DNS first: the local stub resolver (127.0.0.53) would leak hostnames upstream.
+            sudo $t -A OUTPUT -m owner --uid-owner mixagent -p udp --dport 53 -j REJECT
+            sudo $t -A OUTPUT -m owner --uid-owner mixagent -p tcp --dport 53 -j REJECT
             sudo $t -A OUTPUT -m owner --uid-owner mixagent -o lo -j ACCEPT
             sudo $t -A OUTPUT -m owner --uid-owner mixagent -j REJECT
           done
@@ -130,7 +152,8 @@ jobs:
         run: |
           if sudo -u mixagent curl -sS -m 10 https://bsc-dataseed.bnbchain.org; then echo "curl got out"; exit 1; fi
           if sudo -u mixagent python3 -c "import urllib.request;urllib.request.urlopen('https://api.ipify.org',timeout=10)"; then echo "python got out"; exit 1; fi
-          echo "OK: curl and python cannot reach the internet as mixagent" >> "$GITHUB_STEP_SUMMARY"
+          if sudo -u mixagent python3 -c "import socket;socket.gethostbyname('bsc-dataseed.bnbchain.org')"; then echo "DNS got out"; exit 1; fi
+          echo "OK: curl, python and DNS cannot reach the internet as mixagent" >> "$GITHUB_STEP_SUMMARY"
       - name: non-Node tools work through the proxy (curl as mixagent)
         run: |
           sudo -u mixagent curl -sS -m 90 -X POST -H 'content-type: application/json' \
@@ -161,6 +184,7 @@ jobs:
           { echo '### proxy flows'; node -e "const s=require('./status.json');for(const f of s.flows)console.log('- '+f.name+': '+f.calls+' calls, '+f.errors+' errors')"; } >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: os-enforced
           path: |
@@ -169,24 +193,3 @@ jobs:
             proxy.log
             agent.log
             mcp.log
-
-  # Publish the latest passing report where the demo site reads it.
-  publish-report:
-    needs: routing-report
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with: { name: routing-report, path: latest }
-      - name: push to the routing-reports branch
-        run: |
-          stamp=$(date -u +%Y-%m-%dT%H-%M)
-          mkdir -p history/$stamp && cp latest/* history/$stamp/
-          git init -q . && git checkout -q -b routing-reports
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
-          git fetch -q --depth 1 origin routing-reports && git reset -q FETCH_HEAD || true
-          git add latest history && git commit -q -m "routing report $stamp (${GITHUB_SHA::7})" && git push -q origin routing-reports

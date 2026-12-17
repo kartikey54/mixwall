@@ -3,10 +3,10 @@
 // Each run it (1) reads the BNB/USD price from the Binance market-data API and from the
 // Chainlink feed on BSC testnet, (2) pays only when both sources agree within 2%,
 // (3) reads its BEP-20 (WBNB) and native balances on BSC and opBNB testnets,
-// (4) signs and broadcasts a tiny tBNB payout with an on-chain memo, and
-// (5) waits for the receipt. It knows nothing about Nym: mixwall hands it routed clients.
+// (4) signs and broadcasts a tiny tBNB payout with an on-chain memo, waits for the receipt,
+// (5) wraps the same amount into WBNB (a BEP-20 write) and reads the new token balance. It knows nothing about Nym: mixwall hands it routed clients.
 import { formatEther, parseEther, toHex, formatUnits } from 'viem';
-import { CONTRACTS, PRICE_API, BSC_TESTNET } from '../src/chains.js';
+import { CONTRACTS, PRICE_API, PRICE_API_FALLBACK, BSC_TESTNET } from '../src/chains.js';
 
 export const aggregatorAbi = [
   { type: 'function', name: 'latestRoundData', stateMutability: 'view', inputs: [], outputs: [
@@ -19,7 +19,9 @@ export const bep20Abi = [
   { type: 'function', name: 'symbol', stateMutability: 'view', inputs: [], outputs: [{ type: 'string' }] },
   { type: 'function', name: 'decimals', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint8' }] },
   { type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ name: 'a', type: 'address' }], outputs: [{ type: 'uint256' }] },
+  { type: 'function', name: 'deposit', stateMutability: 'payable', inputs: [], outputs: [] },
 ];
+export const WRAP_GAS = 60_000n;
 
 export const PAYOUT_WEI = parseEther(process.env.MIXWALL_PAYOUT_BNB || '0.00001');
 export const MAX_DEVIATION = 0.02;
@@ -34,11 +36,19 @@ export async function readChainlink(client) {
   return { price: Number(answer) / 1e8, updatedAt: Number(updatedAt) };
 }
 
+// Market price: Binance market data first, CoinGecko if that source refuses this exit.
 export async function readBinance(fetchFn) {
-  const r = await fetchFn(PRICE_API, { headers: { accept: 'application/json' } });
-  if (!r.ok) throw new Error(`price API HTTP ${r.status}`);
-  const j = await r.json();
-  return Number(j.price);
+  const errors = [];
+  for (const [url, pick] of [[PRICE_API, (j) => j.price], [PRICE_API_FALLBACK, (j) => j.binancecoin?.usd]]) {
+    try {
+      const r = await fetchFn(url, { headers: { accept: 'application/json' } });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const p = Number(pick(await r.json()));
+      if (p > 0) return p;
+      throw new Error('no price in body');
+    } catch (e) { errors.push(`${new URL(url).hostname}: ${e.message}`); }
+  }
+  throw new Error(`price sources failed: ${errors.join('; ')}`);
 }
 
 // clients: { bsc, bscWallet?, ethers, opbnb, fetch, subscribe? }
@@ -77,7 +87,7 @@ export async function runAgent(clients, { account, payee, broadcast = true, log 
   const gasPrice = await clients.bsc.getGasPrice();
   const memo = toHex(`mixwall payout ${new Date().toISOString().slice(0, 19)}Z via Nym mixnet`);
   const gas = 21_000n + 16n * BigInt((memo.length - 2) / 2) + 2_000n;
-  const cost = PAYOUT_WEI + gas * gasPrice;
+  const cost = 2n * PAYOUT_WEI + (gas + WRAP_GAS) * gasPrice; // payout + BEP-20 wrap
   const funded = nativeBal >= cost;
   if (!agree) { step('payout.skip', { reason: 'price sources disagree by more than 2%' }); return out; }
   if (!funded) { step('payout.skip', { reason: `wallet unfunded: needs ${formatEther(cost)} tBNB` }); return out; }
@@ -88,5 +98,13 @@ export async function runAgent(clients, { account, payee, broadcast = true, log 
   const receipt = await clients.bsc.waitForTransactionReceipt({ hash, pollingInterval: 1_500, timeout: 120_000 });
   step('payout.receipt', { status: receipt.status, block: Number(receipt.blockNumber), gasUsed: Number(receipt.gasUsed) });
   out.txHash = hash;
+
+  // A BEP-20 write: wrap the same small amount into WBNB, then read the token balance again.
+  const wrapHash = await clients.bscWallet.writeContract({ address: CONTRACTS.wbnb, abi: bep20Abi, functionName: 'deposit', value: PAYOUT_WEI, gas: WRAP_GAS, gasPrice, nonce: nonce + 1 });
+  step('bep20.wrap.sent', { hash: wrapHash, token: CONTRACTS.wbnb, valueTbnb: formatEther(PAYOUT_WEI), explorer: `${BSC_TESTNET.explorer}/tx/${wrapHash}` });
+  const wrapReceipt = await clients.bsc.waitForTransactionReceipt({ hash: wrapHash, pollingInterval: 1_500, timeout: 120_000 });
+  const after = await clients.bsc.readContract({ address: CONTRACTS.wbnb, abi: bep20Abi, functionName: 'balanceOf', args: [account.address] });
+  step('bep20.wrap.receipt', { status: wrapReceipt.status, block: Number(wrapReceipt.blockNumber), wbnbBalance: formatUnits(after, decimals) });
+  out.wrapHash = wrapHash;
   return out;
 }

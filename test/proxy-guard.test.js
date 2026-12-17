@@ -7,6 +7,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createProxy, listen } from '../src/proxy.js';
+import { readGuardLogs } from '../src/guard-log.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -77,7 +78,7 @@ test('guard routes an unmodified child process through the proxy and blocks its 
     assert.equal(calls[0].body, 'x');
     assert.match(out.stdout, /https EMIXWALL/);
     assert.match(out.stdout, /dns EMIXWALL/);
-    const entry = JSON.parse(fs.readFileSync(log, 'utf8').trim().split('\n')[0]);
+    const entry = readGuardLogs(log)[0];
     assert.deepEqual(entry.routedHosts, { 'api.example.com': 1 });
     assert.ok(entry.lock.blocked.some((b) => b.target.startsWith('bsc-dataseed.bnbchain.org')));
     assert.equal(entry.lock.bypasses.length, 0);
@@ -112,4 +113,20 @@ test('proxy bridges a local WebSocket to the chain endpoint through the mixnet s
   } finally {
     server.close();
   }
+});
+
+test('proxy refuses DNS-rebinding hosts and browser-origin requests', async () => {
+  await withProxy(async (port, calls) => {
+    const raw = (req) => new Promise((resolve) => {
+      const s = net.connect(port, '127.0.0.1', () => s.write(req));
+      let d = ''; s.on('data', (c) => { d += c; }); s.on('end', () => resolve(d));
+    });
+    const rebind = await raw(`GET /mixwall/status HTTP/1.1\r\nHost: attacker.example:${port}\r\nConnection: close\r\n\r\n`);
+    assert.match(rebind, /^HTTP\/1.1 403/);
+    const fromPage = await fetch(`http://127.0.0.1:${port}/rpc/bsc-testnet`, { method: 'POST', headers: { origin: 'https://evil.example' }, body: '{}' });
+    assert.equal(fromPage.status, 403);
+    const ok = await fetch(`http://localhost:${port}/rpc/bsc-testnet`, { method: 'POST', headers: { 'user-agent': 'my-wallet/1.2 (MacBook)' }, body: '{}' });
+    assert.equal(ok.status, 200);
+    assert.equal(calls.length, 1);
+  });
 });
