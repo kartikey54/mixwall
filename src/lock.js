@@ -220,7 +220,7 @@ export class EgressLock {
     const bypasses = rows.filter((r) => r.action === 'bypass');
     const blocked = rows.filter((r) => r.action === 'blocked');
     return {
-      mechanism: 'net.client.socket + udp.socket diagnostics channels (detection); patched Socket#connect, dgram send and dns.lookup (prevention)',
+      mechanism: 'net.client.socket + udp.socket diagnostics channels (detection); patched Socket#connect, dgram send, dns.lookup, dns.resolve* and dns.Resolver (prevention)',
       mode: this.mode,
       tunnelHosts: [...this.tunnelHosts],
       rows,

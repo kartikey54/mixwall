@@ -80,6 +80,21 @@
     </div>
   </section>
 
+  <section class="container section" id="agent">
+    <div class="section__head">
+      <h2>The agent, on BNB testnet.</h2>
+      <p>One run, every request over Nym.</p>
+    </div>
+    <ol class="rows rows--paper" data-field="steps">
+      <li><b>BSC testnet</b><span>chain 97, reads and a new block over WebSocket</span></li>
+      <li><b>opBNB testnet</b><span>chain 5611</span></li>
+      <li><b>Price check</b><span>Binance against the Chainlink feed, within 2%</span></li>
+      <li><b>BEP-20</b><span>WBNB reads, then a wrap</span></li>
+      <li><b>Payout</b><span>a signed tBNB transfer with an on-chain memo</span></li>
+    </ol>
+    <p class="muted note" data-field="writesNote"></p>
+  </section>
+
   <section class="container section" id="ip">
     <div class="section__head">
       <h2>Same request, different source.</h2>

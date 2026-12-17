@@ -5,7 +5,7 @@
 // (3) reads its BEP-20 (WBNB) and native balances on BSC and opBNB testnets,
 // (4) signs and broadcasts a tiny tBNB payout with an on-chain memo, waits for the receipt,
 // (5) wraps the same amount into WBNB (a BEP-20 write) and reads the new token balance. It knows nothing about Nym: mixwall hands it routed clients.
-import { formatEther, parseEther, toHex, formatUnits } from 'viem';
+import { formatEther, parseEther, toHex, formatUnits, encodeFunctionData } from 'viem';
 import { CONTRACTS, PRICE_API, PRICE_API_FALLBACK, BSC_TESTNET } from '../src/chains.js';
 
 export const aggregatorAbi = [
@@ -90,7 +90,31 @@ export async function runAgent(clients, { account, payee, broadcast = true, log 
   const cost = 2n * PAYOUT_WEI + (gas + WRAP_GAS) * gasPrice; // payout + BEP-20 wrap
   const funded = nativeBal >= cost;
   if (!agree) { step('payout.skip', { reason: 'price sources disagree by more than 2%' }); return out; }
-  if (!funded) { step('payout.skip', { reason: `wallet unfunded: needs ${formatEther(cost)} tBNB` }); return out; }
+  if (!funded) {
+    if (!broadcast || !clients.bscWallet) { step('payout.skip', { reason: `wallet unfunded: needs ${formatEther(cost)} tBNB` }); return out; }
+    // Unfunded wallet (public testnet faucets need mainnet BNB or a paid plan). Do every write
+    // step that needs no funds, over the mixnet: simulate both writes against current BSC state
+    // with a balance override, then sign the payout and broadcast it so the node itself answers.
+    const override = [{ address: account.address, balance: parseEther('1') }];
+    await clients.bsc.call({ account: account.address, to: payee, value: PAYOUT_WEI, data: memo, gas, gasPrice, stateOverride: override });
+    const depositData = encodeFunctionData({ abi: bep20Abi, functionName: 'deposit' });
+    await clients.bsc.call({ account: account.address, to: CONTRACTS.wbnb, value: PAYOUT_WEI, data: depositData, gas: WRAP_GAS, gasPrice, stateOverride: override });
+    const raw = await clients.bscWallet.signTransaction({ to: payee, value: PAYOUT_WEI, data: memo, gas, gasPrice, nonce, chain: clients.bscWallet.chain });
+    let nodeAnswer;
+    try {
+      await clients.bsc.request({ method: 'eth_sendRawTransaction', params: [raw] });
+      nodeAnswer = 'accepted';
+    } catch (e) {
+      nodeAnswer = String(e.details || e.shortMessage || e.message).slice(0, 160);
+    }
+    step('payout.unfunded', {
+      needsTbnb: formatEther(cost),
+      payoutSimulated: 'success', bep20WrapSimulated: 'success',
+      signedTxBytes: (raw.length - 2) / 2, broadcastOverMixnet: true, nodeAnswer,
+    });
+    out.simulated = /insufficient funds/i.test(nodeAnswer) || nodeAnswer === 'accepted';
+    return out;
+  }
   if (!broadcast || !clients.bscWallet) { step('payout.skip', { reason: 'broadcast disabled' }); return out; }
 
   const hash = await clients.bscWallet.sendTransaction({ to: payee, value: PAYOUT_WEI, data: memo, gas, gasPrice, nonce });

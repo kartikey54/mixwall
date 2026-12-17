@@ -33,6 +33,17 @@ function render({ report: r, source }) {
     $('[data-field="latency"]').innerHTML = rows.map((x) =>
       `<tr><td>${esc(x.flow)}</td><td>mixnet</td><td class="r num fig">${x.mixnetMs} ms</td><td class="r num">${x.directMs} ms</td></tr>`).join('');
   }
+  const st = Object.fromEntries((r.agent?.steps || []).map((x) => [x.name, x]));
+  const rowsA = [];
+  if (st['bsc.chain']) rowsA.push(['BSC testnet', `chain ${st['bsc.chain'].chainId}, block ${st['bsc.chain'].block}${st['bsc.newHeads'] ? `, new head ${st['bsc.newHeads'].number} over WebSocket` : ''}`]);
+  if (st['opbnb.chain']) rowsA.push(['opBNB testnet', `chain ${st['opbnb.chain'].chainId}, block ${st['opbnb.chain'].block}`]);
+  if (st['price.check']) rowsA.push(['Price check', `Binance ${st['price.check'].binance}, Chainlink ${Number(st['price.check'].chainlink).toFixed(2)}, ${st['price.check'].agree ? 'agree' : 'disagree'}`]);
+  if (st['bep20.read']) rowsA.push(['BEP-20', `${st['bep20.read'].symbol} balance ${st['bep20.read'].balance}`]);
+  if (st['payout.sent']) rowsA.push(['Payout', `<a href="${esc(st['payout.sent'].explorer)}">${esc(st['payout.sent'].hash.slice(0, 18))}</a>`]);
+  if (st['bep20.wrap.sent']) rowsA.push(['WBNB wrap', `<a href="${esc(st['bep20.wrap.sent'].explorer)}">${esc(st['bep20.wrap.sent'].hash.slice(0, 18))}</a>`]);
+  if (st['payout.unfunded']) rowsA.push(['Payout and wrap', `simulated on live state; signed payout sent over Nym, node replied: ${esc(st['payout.unfunded'].nodeAnswer.split(':')[0])}`]);
+  if (rowsA.length) $('[data-field="steps"]').innerHTML = rowsA.map(([k, v]) => `<li><b>${esc(k)}</b><span>${k === 'Payout' || k === 'WBNB wrap' || k === 'Payout and wrap' ? v : esc(v)}</span></li>`).join('');
+  if (st['payout.unfunded']) $('[data-field="writesNote"]').textContent = 'The wallet holds no tBNB: public faucets ask for mainnet BNB or a paid plan, and this project spends nothing. With a funded testnet key the same run confirms both writes on chain.';
   const clear = (r.outbound || []).filter((o) => o.route === 'clearnet');
   if (clear.length) {
     $('[data-field="clearnet"]').innerHTML = clear.map((o) => `<li><b>${esc(o.destination)}</b><span>${esc(o.reason)}</span></li>`).join('');

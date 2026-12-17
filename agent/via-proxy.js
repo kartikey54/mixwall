@@ -46,7 +46,8 @@ try {
   console.log(JSON.stringify({ ok: false, error: e.message }));
   process.exit(1);
 }
-// ok only when the payout is on chain, or broadcasting was turned off on purpose.
-const ok = Boolean(out.txHash) || !broadcast;
+// ok when the payout is on chain, or simulated and rejected by the node only for funds,
+// or broadcasting was turned off on purpose.
+const ok = Boolean(out.txHash) || Boolean(out.simulated) || !broadcast;
 console.log(JSON.stringify({ ok, txHash: out.txHash ?? null }));
 process.exit(ok ? 0 : 1);

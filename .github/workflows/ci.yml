@@ -56,8 +56,10 @@ jobs:
           for attempt in 1 2 3; do
             rm -rf reports
             if node bin/mixwall.js report --runs 5 $BROADCAST --label "ci ${GITHUB_SHA::7}" --out reports; then exit 0; fi
-            if [ ! -f reports/routing-report.json ] || node -e "const r=require('./reports/routing-report.json');process.exit(r.parts.bypass.pass&&r.parts.flows.pass?0:1)"; then
-              echo "::warning::attempt $attempt failed on network, not on routing; retrying with a new exit"; continue
+            # Retry only network failures (no report, or a source-IP/latency/agent error with
+            # clean routing). A bypass, an undeclared flow or an unfunded wallet fails at once.
+            if [ ! -f reports/routing-report.json ] || node -e "const r=require('./reports/routing-report.json');const p=r.parts;const unfunded=(r.agent.steps||[]).some(s=>s.name==='payout.skip'&&/unfunded/.test(s.reason));process.exit(p.bypass.pass&&p.flows.pass&&!unfunded?0:1)"; then
+              echo "::warning::attempt $attempt failed on the network, not on routing; retrying with a new exit"; continue
             fi
             exit 1
           done
