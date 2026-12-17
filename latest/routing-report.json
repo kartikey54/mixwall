@@ -1,0 +1,388 @@
+{
+  "title": "Routing Report: mixwall BNB agent wallet",
+  "label": "ci 05868f2",
+  "startedAt": "2026-12-17T18:12:32.013Z",
+  "finishedAt": "2026-12-17T18:14:53.330Z",
+  "node": "24.22.3",
+  "pass": true,
+  "parts": {
+    "flows": {
+      "pass": true,
+      "undeclared": []
+    },
+    "sourceIp": {
+      "pass": true,
+      "sameFamily": true
+    },
+    "bypass": {
+      "pass": true
+    },
+    "latency": {
+      "pass": true
+    },
+    "e2e": {
+      "pass": true,
+      "broadcast": true,
+      "mode": "simulated (wallet unfunded)"
+    }
+  },
+  "tunnel": {
+    "setupMs": 5922,
+    "entryGateway": "wss://nym-exit.node15.vinlexnodes.xyz:9001/",
+    "ipr": "ELsLUExVKRTYJ4nFXukc3gX6fBGEbJyiXqWFDrZP15rk.ApCC1nb7Di61MXDvdKHGQ2UPKjuZWMxhwWngwtNLCXeU@FfJShD4GiNbVLgVUGw6VoGqAMHwqwRB78b4qTdKtmGEC",
+    "exitGatewayId": "FfJShD4GiNbVLgVUGw6VoGqAMHwqwRB78b4qTdKtmGEC",
+    "exitGateway": {
+      "nodeId": 3341,
+      "hostname": "gw-au-05.nym.aethergate.org",
+      "ips": [
+        "77.90.35.21",
+        "2406:ef80:3:1dd3::1"
+      ],
+      "location": "AU"
+    },
+    "coldFirstRequestMs": 16563
+  },
+  "outbound": [
+    {
+      "flow": "BSC testnet JSON-RPC (ethers)",
+      "destination": "data-seed-prebsc-1-s1.bnbchain.org",
+      "route": "mixnet",
+      "via": "mixGetUrl",
+      "calls": 6,
+      "errors": 0,
+      "reason": ""
+    },
+    {
+      "flow": "BSC testnet JSON-RPC (viem)",
+      "destination": "data-seed-prebsc-1-s1.bnbchain.org",
+      "route": "mixnet",
+      "via": "mixFetch",
+      "calls": 23,
+      "errors": 0,
+      "reason": ""
+    },
+    {
+      "flow": "opBNB testnet JSON-RPC (viem)",
+      "destination": "opbnb-testnet-rpc.bnbchain.org",
+      "route": "mixnet",
+      "via": "mixFetch",
+      "calls": 8,
+      "errors": 0,
+      "reason": ""
+    },
+    {
+      "flow": "Binance market data API",
+      "destination": "data-api.binance.vision",
+      "route": "mixnet",
+      "via": "mixFetch",
+      "calls": 6,
+      "errors": 0,
+      "reason": ""
+    },
+    {
+      "flow": "BSC testnet newHeads (WebSocket)",
+      "destination": "bsc-testnet-rpc.publicnode.com",
+      "route": "mixnet",
+      "via": "MixWebSocket",
+      "calls": 6,
+      "errors": 0,
+      "reason": ""
+    },
+    {
+      "flow": "Echo service (source-IP check)",
+      "destination": "api.ipify.org",
+      "route": "mixnet",
+      "via": "mixFetch",
+      "calls": 1,
+      "errors": 0,
+      "reason": ""
+    },
+    {
+      "flow": "Nym topology and exit discovery (nym-api)",
+      "destination": "validator.nymtech.net",
+      "route": "clearnet",
+      "reason": "The tunnel itself: the client needs the topology before it can send a packet into the mixnet."
+    },
+    {
+      "flow": "Entry gateway connection",
+      "destination": "nym-exit.node15.vinlexnodes.xyz",
+      "route": "clearnet",
+      "reason": "The tunnel itself: carries the Sphinx packets. The gateway sees our IP, not the destinations."
+    },
+    {
+      "flow": "Direct baselines (echo service, BSC, opBNB, Binance, WSS)",
+      "destination": "same hosts as above",
+      "route": "clearnet",
+      "reason": "Measurement only: run in a separate baseline phase after every app flow, to compare source IP and latency."
+    },
+    {
+      "flow": "Exit gateway lookup for this report",
+      "destination": "validator.nymtech.net",
+      "route": "clearnet",
+      "reason": "Report tooling only: reads public topology after the agent finished, to name the exit gateway."
+    }
+  ],
+  "sourceIp": {
+    "service": "https://api.ipify.org",
+    "mixnet": "77.90.35.21",
+    "direct": "203.0.113.7",
+    "directRedacted": true,
+    "differ": true,
+    "mixnetIsExitGateway": true
+  },
+  "bypass": {
+    "mechanism": "net.client.socket + udp.socket diagnostics channels (detection); patched Socket#connect, dgram send, dns.lookup, dns.resolve* and dns.Resolver (prevention)",
+    "mode": "enforce",
+    "tunnelHosts": [
+      "validator.nymtech.net",
+      "nym-exit.node15.vinlexnodes.xyz"
+    ],
+    "rows": [
+      {
+        "kind": "tcp",
+        "target": "validator.nymtech.net:443",
+        "phase": "setup",
+        "action": "tunnel",
+        "count": 3
+      },
+      {
+        "kind": "tcp",
+        "target": "nym-exit.node15.vinlexnodes.xyz:9001",
+        "phase": "setup",
+        "action": "tunnel",
+        "count": 2
+      },
+      {
+        "kind": "tcp",
+        "target": "api.ipify.org:443",
+        "phase": "baseline",
+        "action": "baseline",
+        "count": 1
+      },
+      {
+        "kind": "tcp",
+        "target": "data-seed-prebsc-1-s1.bnbchain.org:8545",
+        "phase": "baseline",
+        "action": "baseline",
+        "count": 2
+      },
+      {
+        "kind": "tcp",
+        "target": "opbnb-testnet-rpc.bnbchain.org:443",
+        "phase": "baseline",
+        "action": "baseline",
+        "count": 1
+      },
+      {
+        "kind": "tcp",
+        "target": "data-api.binance.vision:443",
+        "phase": "baseline",
+        "action": "baseline",
+        "count": 2
+      },
+      {
+        "kind": "tcp",
+        "target": "bsc-testnet-rpc.publicnode.com:443",
+        "phase": "baseline",
+        "action": "baseline",
+        "count": 5
+      },
+      {
+        "kind": "tcp",
+        "target": "validator.nymtech.net:443",
+        "phase": "report",
+        "action": "report",
+        "count": 1
+      }
+    ],
+    "bypasses": [],
+    "blocked": [],
+    "pass": true,
+    "children": [],
+    "plantedLeak": false
+  },
+  "latency": [
+    {
+      "flow": "BSC eth_blockNumber (viem)",
+      "mixnetMs": 1036,
+      "directMs": 13,
+      "mixnetRuns": [
+        1015,
+        1036,
+        1257,
+        947,
+        1052
+      ],
+      "directRuns": [
+        219,
+        8,
+        7,
+        13,
+        19
+      ],
+      "mixnetErrors": 0,
+      "directErrors": 0
+    },
+    {
+      "flow": "BSC Chainlink BNB/USD eth_call",
+      "mixnetMs": 1036,
+      "directMs": 11,
+      "mixnetRuns": [
+        1140,
+        880,
+        1036,
+        959,
+        1231
+      ],
+      "directRuns": [
+        11,
+        8,
+        7,
+        16,
+        12
+      ],
+      "mixnetErrors": 0,
+      "directErrors": 0
+    },
+    {
+      "flow": "BSC eth_getBalance (ethers)",
+      "mixnetMs": 1002,
+      "directMs": 11,
+      "mixnetRuns": [
+        1021,
+        931,
+        1002,
+        1446,
+        961
+      ],
+      "directRuns": [
+        53,
+        7,
+        12,
+        7,
+        11
+      ],
+      "mixnetErrors": 0,
+      "directErrors": 0
+    },
+    {
+      "flow": "opBNB eth_blockNumber (viem)",
+      "mixnetMs": 1125,
+      "directMs": 168,
+      "mixnetRuns": [
+        1230,
+        916,
+        1125,
+        1112,
+        1231
+      ],
+      "directRuns": [
+        782,
+        168,
+        161,
+        161,
+        169
+      ],
+      "mixnetErrors": 0,
+      "directErrors": 0
+    },
+    {
+      "flow": "Binance BNBUSDT price (HTTPS GET)",
+      "mixnetMs": 1092,
+      "directMs": 159,
+      "mixnetRuns": [
+        1092,
+        936,
+        1047,
+        1310,
+        2456
+      ],
+      "directRuns": [
+        658,
+        668,
+        158,
+        159,
+        158
+      ],
+      "mixnetErrors": 0,
+      "directErrors": 0
+    },
+    {
+      "flow": "BSC newHeads first event (WSS, includes wait for next block)",
+      "mixnetMs": 4734,
+      "directMs": 369,
+      "mixnetRuns": [
+        4541,
+        5968,
+        4506,
+        5146,
+        4734
+      ],
+      "directRuns": [
+        266,
+        369,
+        306,
+        379,
+        426
+      ],
+      "mixnetErrors": 0,
+      "directErrors": 0
+    }
+  ],
+  "agent": {
+    "address": "0x09C74fD2DA07b89EE47141D877F6C5913E7228b3",
+    "payee": "0x1b23733c70ae975C8b6CaE4d719Fdc92a4673330",
+    "e2e": false,
+    "steps": [
+      {
+        "name": "bsc.chain",
+        "chainId": 97,
+        "block": 149047943
+      },
+      {
+        "name": "opbnb.chain",
+        "chainId": 5611,
+        "block": 234887430
+      },
+      {
+        "name": "price.check",
+        "binance": 446.3,
+        "chainlink": 445.4946403,
+        "chainlinkUpdatedAt": 1797531068,
+        "agree": true
+      },
+      {
+        "name": "bep20.read",
+        "token": "0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd",
+        "symbol": "WBNB",
+        "balance": "0"
+      },
+      {
+        "name": "wallet.read",
+        "address": "0x09C74fD2DA07b89EE47141D877F6C5913E7228b3",
+        "bscTbnb": "0",
+        "opbnbTbnb": "0",
+        "nonce": 0
+      },
+      {
+        "name": "bsc.newHeads",
+        "number": 149048038,
+        "hash": "0xe6c99cd71edaac64b1aae434b3ea9da09388872ac6e6291ba208fbdf8234442e"
+      },
+      {
+        "name": "payout.unfunded",
+        "needsTbnb": "0.00002838",
+        "payoutSimulated": "success",
+        "bep20WrapSimulated": "success",
+        "signedTxBytes": 158,
+        "broadcastOverMixnet": true,
+        "nodeAnswer": "insufficient funds for gas * price + value: balance 0, tx cost 12380000000000, overshot 12380000000000"
+      }
+    ],
+    "error": null
+  },
+  "contracts": {
+    "chainlinkBnbUsd": "0x2514895c72f50D8bd4B4F9b1110F0D6bD2c97526",
+    "wbnb": "0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd"
+  }
+}
