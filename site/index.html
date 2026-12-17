@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mixwall: every BNB agent flow through the Nym mixnet</title>
+<meta name="description" content="An egress proxy, SDK and automatic routing report that send every outbound flow of a BNB Chain agent wallet through the Nym mixnet.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chivo+Mono:wght@400;500;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to the report</a>
+<header class="nav">
+  <div class="container nav__row">
+    <a class="wordmark" href="#top">mixwall</a>
+    <nav aria-label="Sections">
+      <a href="#flows">Flows</a>
+      <a href="#live">Live check</a>
+      <a href="#bypass">Bypass</a>
+      <a href="https://github.com/kartikey54/mixwall">Code</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero container" id="top">
+    <div class="hero__text">
+      <h1>Every flow leaves through the mixnet.</h1>
+      <p class="lead">A proxy, SDK and routing report for BNB Chain agent wallets.</p>
+      <div class="actions">
+        <a class="btn btn--primary" href="#live">Check it in your browser</a>
+        <a class="btn" href="https://github.com/kartikey54/mixwall">Read the code</a>
+      </div>
+    </div>
+    <div class="hero__board" aria-label="Latest routing report">
+      <div class="board__head">
+        <span>Routing report</span>
+        <span class="muted" data-field="when">sample run</span>
+      </div>
+      <ol class="parts">
+        <li><span>1</span><span>Outbound flows</span><b data-part="flows">PASS</b></li>
+        <li><span>2</span><span>Source IP</span><b data-part="sourceIp">PASS</b></li>
+        <li><span>3</span><span>Bypass check</span><b data-part="bypass">PASS</b></li>
+        <li><span>4</span><span>Latency</span><b data-part="latency">PASS</b></li>
+      </ol>
+      <div class="plate">
+        <small>Exit gateway</small>
+        <p class="figure" data-field="exit">185.100.86.107</p>
+        <small data-field="exitName">exit-node.finland-2.nym.cat</small>
+      </div>
+      <pre class="cmd"><code>npm ci && ./bin/mixwall.js report</code></pre>
+    </div>
+  </section>
+
+  <section class="band band--ink" id="flows">
+    <div class="container">
+      <div class="section__head">
+        <h2>Every flow, its route.</h2>
+        <p>Median of the latest run, through Nym and direct.</p>
+      </div>
+      <div class="table-wrap">
+        <table class="board">
+          <thead><tr><th scope="col">Flow</th><th scope="col">Route</th><th scope="col" class="r">Mixnet</th><th scope="col" class="r">Direct</th></tr></thead>
+          <tbody data-field="latency">
+            <tr><td>BSC eth_blockNumber (viem)</td><td>mixnet</td><td class="r num fig">715 ms</td><td class="r num">41 ms</td></tr>
+            <tr><td>BSC Chainlink BNB/USD eth_call</td><td>mixnet</td><td class="r num fig">454 ms</td><td class="r num">33 ms</td></tr>
+            <tr><td>opBNB eth_blockNumber (viem)</td><td>mixnet</td><td class="r num fig">704 ms</td><td class="r num">176 ms</td></tr>
+            <tr><td>Binance BNBUSDT price</td><td>mixnet</td><td class="r num fig">845 ms</td><td class="r num">277 ms</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3 class="sub">Clearnet, and why</h3>
+      <ul class="rows" data-field="clearnet">
+        <li><b>validator.nymtech.net</b><span>The tunnel’s own topology bootstrap.</span></li>
+        <li><b>Entry gateway</b><span>Carries the Sphinx packets. Sees our IP, not the destinations.</span></li>
+        <li><b>Direct baselines</b><span>Measurement only, after every app flow.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="container section" id="ip">
+    <div class="section__head">
+      <h2>Same request, different source.</h2>
+      <p>One echo service, asked twice.</p>
+    </div>
+    <div class="pair">
+      <div class="pair__cell">
+        <small>Direct</small>
+        <p class="big num">203.0.113.7</p>
+        <p class="muted">Your address. Redacted here.</p>
+      </div>
+      <div class="pair__cell pair__cell--ink">
+        <small>Through Nym</small>
+        <p class="big num" data-field="mixIp">185.100.86.107</p>
+        <p data-field="mixNote">Matches the exit gateway in Nym’s topology.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="container section" id="live">
+    <div class="section__head">
+      <h2>Run it in this tab.</h2>
+      <p>Your browser joins the mixnet and reads BSC testnet.</p>
+    </div>
+    <div class="live">
+      <div class="live__controls">
+        <button class="btn btn--primary" type="button" id="run">Start the tunnel</button>
+        <button class="btn" type="button" id="leak" disabled>Try a direct call</button>
+        <p class="muted" id="live-note">Takes 5 to 30 seconds. Nothing is sent but reads.</p>
+      </div>
+      <ol class="steps" id="steps" aria-live="polite">
+        <li data-step="tunnel"><span>Tunnel</span><b>waiting</b></li>
+        <li data-step="block"><span>BSC block over Nym</span><b>waiting</b></li>
+        <li data-step="ip"><span>Source IP, both paths</span><b>waiting</b></li>
+        <li data-step="csp"><span>Direct RPC call</span><b>waiting</b></li>
+      </ol>
+    </div>
+    <noscript><p>The live check needs JavaScript. The report above is static.</p></noscript>
+  </section>
+
+  <section class="container section" id="bypass">
+    <div class="section__head">
+      <h2>A leak fails the build.</h2>
+      <p>Three locks, each tested in CI.</p>
+    </div>
+    <div class="locks">
+      <article class="lock">
+        <h3>In process</h3>
+        <p>Socket, UDP and DNS calls to any host but the tunnel are refused.</p>
+      </article>
+      <article class="lock">
+        <h3>Child processes</h3>
+        <p><code>mixwall run</code> guards any Node tool, even BNB Chain’s MCP server.</p>
+      </article>
+      <article class="lock">
+        <h3>Operating system</h3>
+        <p>The agent user can reach loopback only. The proxy holds the tunnel.</p>
+      </article>
+    </div>
+  </section>
+
+  <section class="band band--paper" id="start">
+    <div class="container close">
+      <div>
+        <h2>Point your tools at localhost.</h2>
+        <p>Viem, ethers, Foundry, curl, any RPC client.</p>
+      </div>
+      <pre class="cmd cmd--big"><code>./bin/mixwall.js proxy
+curl localhost:8545/rpc/bsc-testnet \
+  -d '{"method":"eth_chainId",...}'
+./bin/mixwall.js run -- npx @bnb-chain/mcp</code></pre>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <p>mixwall is open source under Apache-2.0, built on Nym’s mix-fetch, for the BNB Chain Privacy Hackathon. Testnet only: BSC testnet and opBNB testnet. <a href="https://github.com/kartikey54/mixwall">Source on GitHub</a>. <a href="https://nym.com/docs/developers/routing-report">Nym’s routing report guide</a>.</p>
+  </div>
+</footer>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

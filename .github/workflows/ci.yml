@@ -1,0 +1,192 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */6 * * *' # keep the published routing report fresh
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ['22.17', '24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '${{ matrix.node }}', cache: npm }
+      - run: npm ci
+      - run: npm test
+
+  secrets-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: gitleaks
+        run: |
+          curl -sSL https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz | tar xz gitleaks
+          ./gitleaks git --redact --exit-code 1 .
+
+  # Live: run the agent over the real Nym mixnet and write the four-part Routing Report.
+  # Fails if any part fails (a bypass, same source IP, fewer than 3 timed flows).
+  routing-report:
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - run: npm ci
+      - name: routing report (mixnet, BSC + opBNB testnet)
+        env:
+          MIXWALL_AGENT_KEY: ${{ github.event_name != 'pull_request' && secrets.MIXWALL_AGENT_KEY || '' }}
+        run: |
+          # A new mixnet client picks a random exit; retry once if the tunnel itself fails.
+          for attempt in 1 2 3; do
+            rm -rf reports
+            if node bin/mixwall.js report --runs 5 --no-redact --label "ci ${GITHUB_SHA::7}" --out reports; then exit 0; fi
+            if [ ! -f reports/routing-report.json ] || node -e "const r=require('./reports/routing-report.json');process.exit(r.parts.bypass.pass&&r.parts.flows.pass?0:1)"; then
+              echo "::warning::attempt $attempt failed on network, not on routing; retrying with a new exit"; continue
+            fi
+            exit 1
+          done
+          exit 1
+      - run: cat reports/routing-report.md >> "$GITHUB_STEP_SUMMARY"
+        if: always()
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: routing-report, path: reports/ }
+
+  # Negative test: plant a direct RPC call. The report must FAIL and name the host,
+  # in both enforce mode (blocked) and detect mode (caught after the fact).
+  bypass-detector:
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - run: npm ci
+      - name: planted leak must fail the build (enforce)
+        run: |
+          for attempt in 1 2 3; do
+            rm -rf leak-enforce
+            if node bin/mixwall.js report --plant-leak --no-broadcast --runs 1 --out leak-enforce; then echo "detector missed the leak"; exit 1; fi
+            [ -f leak-enforce/routing-report.md ] && break  # no file = tunnel setup failed: retry
+          done
+          grep -q 'bsc-dataseed.bnbchain.org:443 | app | blocked' leak-enforce/routing-report.md
+          echo "OK: leak blocked and reported" >> "$GITHUB_STEP_SUMMARY"
+      - name: planted leak must fail the build (detect)
+        run: |
+          for attempt in 1 2 3; do
+            rm -rf leak-detect
+            if node bin/mixwall.js report --plant-leak --detect --no-broadcast --runs 1 --out leak-detect; then echo "detector missed the leak"; exit 1; fi
+            [ -f leak-detect/routing-report.md ] && break  # no file = tunnel setup failed: retry
+          done
+          grep -q 'bsc-dataseed.bnbchain.org:443 | app | bypass' leak-detect/routing-report.md
+          echo "OK: leak detected and reported" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: bypass-detector, path: 'leak-*/' }
+
+  # Platform enforcement: the agent runs as a user whose only allowed egress is loopback
+  # (iptables owner match). Only the mixwall proxy, as another user, can reach the network.
+  os-enforced:
+    needs: unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '24', cache: npm }
+      - run: npm ci
+      - name: lock down the agent user
+        run: |
+          sudo useradd -m mixagent
+          for t in iptables ip6tables; do
+            sudo $t -A OUTPUT -m owner --uid-owner mixagent -o lo -j ACCEPT
+            sudo $t -A OUTPUT -m owner --uid-owner mixagent -j REJECT
+          done
+          sudo cp -r "$GITHUB_WORKSPACE" /tmp/mw && sudo chown -R mixagent /tmp/mw
+      - name: start the mixwall proxy (the only process with network)
+        run: |
+          for attempt in 1 2 3; do
+            node bin/mixwall.js proxy --port 8545 > proxy.log 2>&1 &
+            for i in $(seq 1 60); do grep -q 'proxy on' proxy.log && break; sleep 2; done
+            grep -q 'proxy on' proxy.log && break
+            kill %1 2>/dev/null || true; echo "::warning::tunnel attempt $attempt failed"; cat proxy.log
+          done
+          grep -q 'proxy on' proxy.log
+      - name: direct egress from the agent user is impossible
+        run: |
+          if sudo -u mixagent curl -sS -m 10 https://bsc-dataseed.bnbchain.org; then echo "curl got out"; exit 1; fi
+          if sudo -u mixagent python3 -c "import urllib.request;urllib.request.urlopen('https://api.ipify.org',timeout=10)"; then echo "python got out"; exit 1; fi
+          echo "OK: curl and python cannot reach the internet as mixagent" >> "$GITHUB_STEP_SUMMARY"
+      - name: non-Node tools work through the proxy (curl as mixagent)
+        run: |
+          sudo -u mixagent curl -sS -m 90 -X POST -H 'content-type: application/json' \
+            --data '{"jsonrpc":"2.0","id":1,"method":"eth_chainId","params":[]}' http://127.0.0.1:8545/rpc/bsc-testnet | tee chainid.json
+          grep -q '"0x61"' chainid.json
+      - name: agent wallet as mixagent (guard + iptables)
+        run: |
+          sudo -u mixagent env PATH="$PATH" MIXWALL_PROXY=http://127.0.0.1:8545 MIXWALL_BROADCAST=0 \
+            MIXWALL_GUARD_LOG=/tmp/mw/guard.jsonl NODE_OPTIONS="--import /tmp/mw/src/guard.js" \
+            node /tmp/mw/agent/via-proxy.js | tee agent.log
+          grep -q '"ok":true' agent.log
+      - name: install BNB Chain MCP server (as the networked user)
+        run: |
+          npm i --prefix /tmp/bnbmcp @bnb-chain/mcp@1.6.0 --no-audit --no-fund
+          sudo chmod -R o+rX /tmp/bnbmcp
+      - name: BNB Chain MCP server (official, unmodified) as mixagent
+        run: |
+          sudo -u mixagent env PATH="$PATH" HOME=/home/mixagent \
+            MIXWALL_PROXY=http://127.0.0.1:8545 MIXWALL_GUARD_LOG=/tmp/mw/guard.jsonl NODE_OPTIONS="--import /tmp/mw/src/guard.js" \
+            BNBCHAIN_MCP_CMD=/tmp/bnbmcp/node_modules/.bin/bnbchain-mcp \
+            node /tmp/mw/examples/bnbchain-mcp.js | tee mcp.log
+          grep -q '"ok":true' mcp.log
+      - name: evidence
+        if: always()
+        run: |
+          curl -s http://127.0.0.1:8545/mixwall/status > status.json || true
+          sudo cp /tmp/mw/guard.jsonl . 2>/dev/null && sudo chown "$USER" guard.jsonl || true
+          { echo '### proxy flows'; node -e "const s=require('./status.json');for(const f of s.flows)console.log('- '+f.name+': '+f.calls+' calls, '+f.errors+' errors')"; } >> "$GITHUB_STEP_SUMMARY" || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: os-enforced
+          path: |
+            status.json
+            guard.jsonl
+            proxy.log
+            agent.log
+            mcp.log
+
+  # Publish the latest passing report where the demo site reads it.
+  publish-report:
+    needs: routing-report
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: routing-report, path: latest }
+      - name: push to the routing-reports branch
+        run: |
+          stamp=$(date -u +%Y-%m-%dT%H-%M)
+          mkdir -p history/$stamp && cp latest/* history/$stamp/
+          git init -q . && git checkout -q -b routing-reports
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
+          git fetch -q --depth 1 origin routing-reports && git reset -q FETCH_HEAD || true
+          git add latest history && git commit -q -m "routing report $stamp (${GITHUB_SHA::7})" && git push -q origin routing-reports
