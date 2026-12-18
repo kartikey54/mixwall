@@ -1,9 +1,9 @@
 # Routing Report: mixwall BNB agent wallet
 
-Run: ci 56ed419, 2026-12-17T18:15:36.652Z. Node 24.22.3. Overall: **PASS**.
+Run: ci 56ed419, 2026-12-18T12:37:32.030Z. Node 24.24.0. Overall: **PASS**.
 
-Tunnel ready after 8336 ms. First request after setup (cold): 16988 ms.
-Exit gateway: nym-exit.node4.supermeia.com (AU), node 1981, id `AG1jucgspds2xXJAftZHr7tqf3haPNjWLyRsn9NzfWje`.
+Tunnel ready after 7748 ms. First request after setup (cold): 8720 ms.
+Exit gateway: null (AT), node 2235, id `BHGiqs5N6wfUK9U3zjdafGPsaRyBN7jAXuc979KpP93m`.
 
 ## 1. Outbound flows: PASS
 
@@ -16,7 +16,7 @@ Exit gateway: nym-exit.node4.supermeia.com (AU), node 1981, id `AG1jucgspds2xXJA
 | BSC testnet newHeads (WebSocket) | bsc-testnet-rpc.publicnode.com | mixnet | MixWebSocket | 6 |  |
 | Echo service (source-IP check) | api.ipify.org | mixnet | mixFetch | 1 |  |
 | Nym topology and exit discovery (nym-api) | validator.nymtech.net | clearnet |  |  | The tunnel itself: the client needs the topology before it can send a packet into the mixnet. |
-| Entry gateway connection | pulse8.nymgateway.com | clearnet |  |  | The tunnel itself: carries the Sphinx packets. The gateway sees our IP, not the destinations. |
+| Entry gateway connection | nym-exit.hr0.bhsysmx.st | clearnet |  |  | The tunnel itself: carries the Sphinx packets. The gateway sees our IP, not the destinations. |
 | Direct baselines (echo service, BSC, opBNB, Binance, WSS) | same hosts as above | clearnet |  |  | Measurement only: run in a separate baseline phase after every app flow, to compare source IP and latency. |
 | Exit gateway lookup for this report | validator.nymtech.net | clearnet |  |  | Report tooling only: reads public topology after the agent finished, to name the exit gateway. |
 
@@ -24,7 +24,7 @@ Exit gateway: nym-exit.node4.supermeia.com (AU), node 1981, id `AG1jucgspds2xXJA
 
 | Path | IP |
 |---|---|
-| Mixnet | 203.96.177.107 |
+| Mixnet | 152.53.0.11 |
 | Direct | 203.0.113.7 (redacted documentation address; compared before redaction) |
 
 Result: the IPs differ. The mixnet IP is the announced IP of the Nym exit gateway that the tunnel used (positive proof of a Nym exit).
@@ -36,7 +36,7 @@ Mechanism: net.client.socket + udp.socket diagnostics channels (detection); patc
 | Kind | Host | Phase | Action | Count |
 |---|---|---|---|---|
 | tcp | validator.nymtech.net:443 | setup | tunnel | 3 |
-| tcp | pulse8.nymgateway.com:9001 | setup | tunnel | 2 |
+| tcp | nym-exit.hr0.bhsysmx.st:9001 | setup | tunnel | 2 |
 | tcp | api.ipify.org:443 | baseline | baseline | 1 |
 | tcp | data-seed-prebsc-1-s1.bnbchain.org:8545 | baseline | baseline | 2 |
 | tcp | opbnb-testnet-rpc.bnbchain.org:443 | baseline | baseline | 1 |
@@ -52,12 +52,12 @@ Limits: the tunnel hosts stay allowed after setup; a socket reused from before t
 
 | Flow | Mixnet ms | Direct ms | Overhead |
 |---|---|---|---|
-| BSC eth_blockNumber (viem) | 1108 | 38 | 29.2x |
-| BSC Chainlink BNB/USD eth_call | 1107 | 38 | 29.1x |
-| BSC eth_getBalance (ethers) | 915 | 39 | 23.5x |
-| opBNB eth_blockNumber (viem) | 901 | 134 | 6.7x |
-| Binance BNBUSDT price (HTTPS GET) | 992 | 127 | 7.8x |
-| BSC newHeads first event (WSS, includes wait for next block) | 4242 | 424 | 10.0x |
+| BSC eth_blockNumber (viem) | 657 | 81 | 8.1x |
+| BSC Chainlink BNB/USD eth_call | 856 | 76 | 11.3x |
+| BSC eth_getBalance (ethers) | 599 | 87 | 6.9x |
+| opBNB eth_blockNumber (viem) | 866 | 101 | 8.6x |
+| Binance BNBUSDT price (HTTPS GET) | 849 | 105 | 8.1x |
+| BSC newHeads first event (WSS, includes wait for next block) | 2873 | 417 | 6.9x |
 
 ## 5. End to end on BNB Chain: PASS
 
@@ -65,12 +65,12 @@ Agent wallet `0x09C74fD2DA07b89EE47141D877F6C5913E7228b3`, payee `0x1b23733c70ae
 
 The agent wallet holds no tBNB: every public BSC testnet faucet asks for a mainnet balance or a paid plan, and this project spends no real funds. Both writes (the payout and the WBNB wrap) were simulated against live BSC testnet state with a balance override, and the signed payout was broadcast through the mixnet; the node's own answer is below. With a funded key the same run confirms both on chain.
 
-- bsc.chain: {"chainId":97,"block":149048359}
-- opbnb.chain: {"chainId":5611,"block":234888180}
-- price.check: {"binance":446.5,"chainlink":445.4946403,"chainlinkUpdatedAt":1797531068,"agree":true}
+- bsc.chain: {"chainId":97,"block":149194852}
+- opbnb.chain: {"chainId":5611,"block":235152598}
+- price.check: {"binance":434,"chainlink":434.53981466,"chainlinkUpdatedAt":1797596017,"agree":true}
 - bep20.read: {"token":"0xae13d989daC2f0dEbFf460aC112a837C89BAa7cd","symbol":"WBNB","balance":"0"}
 - wallet.read: {"address":"0x09C74fD2DA07b89EE47141D877F6C5913E7228b3","bscTbnb":"0","opbnbTbnb":"0","nonce":0}
-- bsc.newHeads: {"number":149048451,"hash":"0x8e8b96cbbf629afd0e0546ed1f1c18e0e7d211d5e8337e8e954b424201e4c6da"}
+- bsc.newHeads: {"number":149194921,"hash":"0xb74c0e127e33e96f86902a05015c060f38ce705480098ec666d96b92b73337d6"}
 - payout.unfunded: {"needsTbnb":"0.00002838","payoutSimulated":"success","bep20WrapSimulated":"success","signedTxBytes":158,"broadcastOverMixnet":true,"nodeAnswer":"insufficient funds for gas * price + value: balance 0, tx cost 12380000000000, overshot 12380000000000"}
 
 ## What the destinations still see
