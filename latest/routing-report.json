@@ -1,8 +1,8 @@
 {
   "title": "Routing Report: mixwall BNB agent wallet",
   "label": "ci 56ed419",
-  "startedAt": "2026-12-24T13:46:31.938Z",
-  "finishedAt": "2026-12-24T13:48:27.848Z",
+  "startedAt": "2026-12-25T13:39:35.214Z",
+  "finishedAt": "2026-12-25T13:41:19.266Z",
   "node": "24.24.0",
   "pass": true,
   "parts": {
@@ -27,19 +27,19 @@
     }
   },
   "tunnel": {
-    "setupMs": 19130,
-    "entryGateway": "wss://nym-exit-at01.hermes-stakepool.de:9001/",
-    "ipr": "3h7ChNhUekAF4jaQ1kxS6NyusyqPU9oPqDSSCrYHEzzU.HgLzBWNz9GvhXMS1p1LNDuY8cjFkv2YppjryroaChKm9@8Jzd9BN751rH8WTMy7QzZBA2dX1oAK8rC37UJPWpn8FZ",
-    "exitGatewayId": "8Jzd9BN751rH8WTMy7QzZBA2dX1oAK8rC37UJPWpn8FZ",
+    "setupMs": 4737,
+    "entryGateway": "wss://exit-node.finland-9.nym.cat:9001/",
+    "ipr": "5D2S4ea4xPUkdZL8auQierodZugrvy4ucJi4XGpj5Hre.DMaYzDArfA4r8ZiBHTsF3AjijYfVSihJVQ3iggo2ZMdT@3PWqrFP6TozaTF9d7cNEV28mdgQvARbGBWYiPh2XZ6xJ",
+    "exitGatewayId": "3PWqrFP6TozaTF9d7cNEV28mdgQvARbGBWYiPh2XZ6xJ",
     "exitGateway": {
-      "nodeId": 2894,
-      "hostname": "exit-node.finland-1.nym.cat",
+      "nodeId": 3124,
+      "hostname": "nym-exit.nl-13.silentriver.foo",
       "ips": [
-        "185.100.86.106"
+        "185.246.188.213"
       ],
-      "location": "FI"
+      "location": "NL"
     },
-    "coldFirstRequestMs": 12147
+    "coldFirstRequestMs": 12502
   },
   "outbound": [
     {
@@ -104,7 +104,7 @@
     },
     {
       "flow": "Entry gateway connection",
-      "destination": "nym-exit-at01.hermes-stakepool.de",
+      "destination": "exit-node.finland-9.nym.cat",
       "route": "clearnet",
       "reason": "The tunnel itself: carries the Sphinx packets. The gateway sees our IP, not the destinations."
     },
@@ -123,7 +123,7 @@
   ],
   "sourceIp": {
     "service": "https://api.ipify.org",
-    "mixnet": "185.100.86.106",
+    "mixnet": "185.246.188.213",
     "direct": "203.0.113.7",
     "directRedacted": true,
     "differ": true,
@@ -134,7 +134,7 @@
     "mode": "enforce",
     "tunnelHosts": [
       "validator.nymtech.net",
-      "nym-exit-at01.hermes-stakepool.de"
+      "exit-node.finland-9.nym.cat"
     ],
     "rows": [
       {
@@ -146,7 +146,7 @@
       },
       {
         "kind": "tcp",
-        "target": "nym-exit-at01.hermes-stakepool.de:9001",
+        "target": "exit-node.finland-9.nym.cat:9001",
         "phase": "setup",
         "action": "tunnel",
         "count": 2
@@ -203,126 +203,126 @@
   "latency": [
     {
       "flow": "BSC eth_blockNumber (viem)",
-      "mixnetMs": 639,
-      "directMs": 77,
+      "mixnetMs": 524,
+      "directMs": 9,
       "mixnetRuns": [
-        706,
-        789,
-        622,
-        594,
-        639
+        1204,
+        469,
+        702,
+        524,
+        519
       ],
       "directRuns": [
-        293,
-        77,
-        72,
-        79,
-        73
+        162,
+        6,
+        5,
+        10,
+        9
       ],
       "mixnetErrors": 0,
       "directErrors": 0
     },
     {
       "flow": "BSC Chainlink BNB/USD eth_call",
-      "mixnetMs": 760,
-      "directMs": 74,
+      "mixnetMs": 527,
+      "directMs": 8,
       "mixnetRuns": [
-        760,
-        610,
-        542,
-        1142,
-        910
+        477,
+        527,
+        664,
+        455,
+        889
       ],
       "directRuns": [
-        74,
-        73,
-        73,
-        77,
-        75
+        8,
+        6,
+        10,
+        8,
+        7
       ],
       "mixnetErrors": 0,
       "directErrors": 0
     },
     {
       "flow": "BSC eth_getBalance (ethers)",
-      "mixnetMs": 747,
-      "directMs": 74,
+      "mixnetMs": 763,
+      "directMs": 7,
       "mixnetRuns": [
-        641,
-        745,
-        1141,
-        823,
-        747
+        906,
+        838,
+        763,
+        519,
+        755
       ],
       "directRuns": [
-        286,
-        74,
-        73,
-        74,
-        74
+        56,
+        7,
+        12,
+        7,
+        7
       ],
       "mixnetErrors": 0,
       "directErrors": 0
     },
     {
       "flow": "opBNB eth_blockNumber (viem)",
-      "mixnetMs": 1003,
-      "directMs": 102,
+      "mixnetMs": 852,
+      "directMs": 163,
       "mixnetRuns": [
-        1003,
-        1289,
-        815,
-        637,
-        1276
+        852,
+        730,
+        784,
+        1057,
+        1015
       ],
       "directRuns": [
-        411,
-        102,
-        102,
-        102,
-        101
+        689,
+        161,
+        161,
+        163,
+        164
       ],
       "mixnetErrors": 0,
       "directErrors": 0
     },
     {
       "flow": "Binance BNBUSDT price (HTTPS GET)",
-      "mixnetMs": 905,
-      "directMs": 101,
+      "mixnetMs": 838,
+      "directMs": 159,
       "mixnetRuns": [
-        1042,
-        674,
-        792,
-        905,
-        1339
+        671,
+        2893,
+        923,
+        838,
+        749
       ],
       "directRuns": [
-        400,
-        401,
-        99,
-        101,
-        99
+        657,
+        714,
+        159,
+        159,
+        158
       ],
       "mixnetErrors": 0,
       "directErrors": 0
     },
     {
       "flow": "BSC newHeads first event (WSS, includes wait for next block)",
-      "mixnetMs": 3005,
-      "directMs": 468,
+      "mixnetMs": 3416,
+      "directMs": 447,
       "mixnetRuns": [
-        3005,
-        2523,
-        3418,
-        3427,
-        2914
+        3416,
+        2676,
+        4137,
+        4477,
+        2639
       ],
       "directRuns": [
-        665,
-        467,
-        468,
-        424,
-        619
+        370,
+        447,
+        444,
+        454,
+        459
       ],
       "mixnetErrors": 0,
       "directErrors": 0
@@ -336,18 +336,18 @@
       {
         "name": "bsc.chain",
         "chainId": 97,
-        "block": 150353954
+        "block": 150544683
       },
       {
         "name": "opbnb.chain",
         "chainId": 5611,
-        "block": 237242819
+        "block": 237586688
       },
       {
         "name": "price.check",
-        "binance": 464.5,
-        "chainlink": 463.36355547,
-        "chainlinkUpdatedAt": 1798117018,
+        "binance": 468,
+        "chainlink": 467.61663303,
+        "chainlinkUpdatedAt": 1798205746,
         "agree": true
       },
       {
@@ -365,8 +365,8 @@
       },
       {
         "name": "bsc.newHeads",
-        "number": 150354021,
-        "hash": "0x1461ea962b332a340ca9c9462dc20aa8b747032de5f58c0ec35fb6f987d4a03b"
+        "number": 150544755,
+        "hash": "0x0be9e67a266a6a1878fef521db37247f12be788cd9cc6f9c86a35c6993dd76ff"
       },
       {
         "name": "payout.unfunded",
